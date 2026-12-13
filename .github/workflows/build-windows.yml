@@ -39,16 +39,12 @@ jobs:
       - name: Export Windows 64-bit executable
         run: |
           "$GODOT_BIN" --headless --path . --export-release "Windows Desktop" build/windows/Empires.exe
+          test -s build/windows/Empires.exe
 
-      - name: Package standalone game
-        run: |
-          cd build/windows
-          zip -9 -r ../../Empires-Windows-x64.zip Empires.exe
-
-      - name: Upload Windows build
+      - name: Upload standalone executable
         uses: actions/upload-artifact@v4
         with:
           name: Empires-Windows-x64
-          path: Empires-Windows-x64.zip
+          path: build/windows/Empires.exe
           if-no-files-found: error
           retention-days: 14
