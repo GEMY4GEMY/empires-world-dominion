@@ -5,6 +5,10 @@ const UNIT_SCRIPT := preload("res://scripts/units/prototype_unit.gd")
 const ECONOMY_SCRIPT := preload("res://scripts/core/nation_economy.gd")
 
 var selected_unit: Node3D
+var selected_units: Array[Node3D] = []
+var _selection_drag_start := Vector2.ZERO
+var _is_drag_selecting := false
+var _selection_rect: ColorRect
 var status_label: Label
 var economy: Node
 var economy_labels: Dictionary = {}
@@ -24,11 +28,47 @@ func _ready() -> void:
 	_create_economy()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		_handle_world_click(event.position)
-		get_viewport().set_input_as_handled()
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_selection_drag_start = event.position
+			_is_drag_selecting = true
+		else:
+			if _is_drag_selecting:
+				var drag_distance := _selection_drag_start.distance_to(event.position)
+				if drag_distance >= 10.0:
+					_finish_box_selection(event.position, Input.is_key_pressed(KEY_SHIFT))
+				else:
+					_handle_world_click(event.position, Input.is_key_pressed(KEY_SHIFT))
+			_is_drag_selecting = false
+			if is_instance_valid(_selection_rect):
+				_selection_rect.visible = false
+			get_viewport().set_input_as_handled()
 
-func _handle_world_click(screen_position: Vector2) -> void:
+func _process(_delta: float) -> void:
+	if _is_drag_selecting and is_instance_valid(_selection_rect):
+		var current := get_viewport().get_mouse_position()
+		_selection_rect.position = Vector2(minf(_selection_drag_start.x, current.x), minf(_selection_drag_start.y, current.y))
+		_selection_rect.size = Vector2(absf(current.x - _selection_drag_start.x), absf(current.y - _selection_drag_start.y))
+		_selection_rect.visible = _selection_rect.size.length() >= 10.0
+
+func _finish_box_selection(screen_position: Vector2, additive: bool) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	var selection_box := Rect2(_selection_drag_start, screen_position - _selection_drag_start).abs()
+	if not additive:
+		_clear_selection()
+	for candidate in get_tree().get_nodes_in_group("player_units"):
+		if not candidate is Node3D or not is_instance_valid(candidate):
+			continue
+		var unit := candidate as Node3D
+		var projected := camera.unproject_position(unit.global_position + Vector3(0.0, 1.0, 0.0))
+		if selection_box.has_point(projected):
+			_add_to_selection(unit)
+	_sync_selected_unit()
+	_set_status("Selected %d friendly unit(s)." % selected_units.size())
+
+func _handle_world_click(screen_position: Vector2, additive: bool = false) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
 		return
@@ -44,29 +84,83 @@ func _handle_world_click(screen_position: Vector2) -> void:
 
 	var collider: Object = hit.get("collider")
 	if collider is Node3D and (collider as Node3D).is_in_group("hostile_units"):
-		if is_instance_valid(selected_unit):
-			selected_unit.call("attack_target", collider as Node3D)
-			_set_status("Attack order issued.")
+		if not selected_units.is_empty():
+			for unit in selected_units.duplicate():
+				if is_instance_valid(unit):
+					unit.call("attack_target", collider as Node3D)
+			_set_status("Attack order issued to %d unit(s)." % selected_units.size())
 		else:
-			_set_status("Select one of your units before choosing an enemy.")
+			_set_status("Select friendly units before choosing an enemy.")
 	elif collider is Node3D and collider.is_in_group("selectable_unit"):
-		_select_unit(collider as Node3D)
+		_select_unit(collider as Node3D, additive)
 	elif collider is Node3D and (collider as Node3D).is_in_group("ground"):
 		if not placement_mode.is_empty():
 			_place_building(placement_mode, hit.get("position", Vector3.ZERO))
-		elif is_instance_valid(selected_unit):
-			selected_unit.call("move_to", hit.get("position", Vector3.ZERO))
-			_set_status("Move order issued.")
+		elif not selected_units.is_empty():
+			_issue_group_move(hit.get("position", Vector3.ZERO))
 		else:
-			_set_status("Select a unit first.")
+			_set_status("Select units first.")
 
-func _select_unit(unit: Node3D) -> void:
-	if is_instance_valid(selected_unit):
-		selected_unit.call("set_selected", false)
+func _select_unit(unit: Node3D, additive: bool = false) -> void:
+	if not additive:
+		_clear_selection()
+	elif selected_units.has(unit):
+		unit.call("set_selected", false)
+		selected_units.erase(unit)
+		_sync_selected_unit()
+		_set_status("Selected %d friendly unit(s)." % selected_units.size())
+		return
+	_add_to_selection(unit)
+	_sync_selected_unit()
+	_set_status("Selected %d friendly unit(s). Hold SHIFT to add or remove units." % selected_units.size())
 
-	selected_unit = unit
-	selected_unit.call("set_selected", true)
-	_set_status("Selected: Field Unit")
+func _add_to_selection(unit: Node3D) -> void:
+	if not is_instance_valid(unit) or selected_units.has(unit):
+		return
+	selected_units.append(unit)
+	unit.call("set_selected", true)
+
+func _clear_selection() -> void:
+	for unit in selected_units:
+		if is_instance_valid(unit):
+			unit.call("set_selected", false)
+	selected_units.clear()
+	selected_unit = null
+
+func _sync_selected_unit() -> void:
+	selected_unit = null
+	for unit in selected_units:
+		if is_instance_valid(unit):
+			selected_unit = unit
+			return
+
+func _select_all_by_type(unit_type: String = "all") -> void:
+	_clear_selection()
+	for candidate in get_tree().get_nodes_in_group("player_units"):
+		if candidate is Node3D and is_instance_valid(candidate):
+			var unit := candidate as Node3D
+			if unit_type == "all" or str(unit.get("unit_type")) == unit_type:
+				_add_to_selection(unit)
+	_sync_selected_unit()
+	var label := "all units" if unit_type == "all" else ("all infantry" if unit_type == "infantry" else "all tanks")
+	_set_status("Selected %s: %d." % [label, selected_units.size()])
+
+func _issue_group_move(world_position: Vector3) -> void:
+	var valid_units: Array[Node3D] = []
+	for unit in selected_units:
+		if is_instance_valid(unit):
+			valid_units.append(unit)
+	var count := valid_units.size()
+	if count == 0:
+		return
+	var columns := int(ceil(sqrt(float(count))))
+	for i in range(count):
+		var row := int(i / columns)
+		var column := i % columns
+		var spacing := 3.5 if str(valid_units[i].get("unit_type")) == "armor" else 2.2
+		var offset := Vector3((float(column) - float(columns - 1) * 0.5) * spacing, 0.0, float(row) * spacing)
+		valid_units[i].call("move_to", world_position + offset)
+	_set_status("Formation move order issued to %d unit(s)." % count)
 
 func _set_status(message: String) -> void:
 	if is_instance_valid(status_label):
@@ -509,17 +603,44 @@ func _create_hud() -> void:
 	var title := Label.new()
 	title.position = Vector2(24.0, 20.0)
 	title.add_theme_font_size_override("font_size", 20)
-	title.text = "EMPIRES: WORLD DOMINION  |  COMBAT PROTOTYPE 0.6"
+	title.text = "EMPIRES: WORLD DOMINION  |  COMBAT PROTOTYPE 0.8"
 	layer.add_child(title)
 
 	var help := Label.new()
 	help.position = Vector2(24.0, 54.0)
 	help.add_theme_font_size_override("font_size", 14)
-	help.text = "WASD: Camera  |  Right Mouse: Orbit  |  Wheel: Zoom  |  Select friendly unit, then click enemy to attack or ground to move."
+	help.text = "WASD: Camera  |  Right Mouse: Orbit  |  Wheel: Zoom  |  SHIFT: Add/remove  |  Drag: Box select  |  Click enemy: Attack  |  Ground: Move formation."
 	layer.add_child(help)
 
 	status_label = Label.new()
 	status_label.position = Vector2(24.0, 82.0)
 	status_label.add_theme_font_size_override("font_size", 15)
-	status_label.text = "Left-click a blue unit to select it, then left-click open ground to move."
+	status_label.text = "Select units; SHIFT adds units; drag on ground to box-select; click ground to move."
 	layer.add_child(status_label)
+
+	var selection_toolbar := HBoxContainer.new()
+	selection_toolbar.position = Vector2(24.0, 112.0)
+	selection_toolbar.add_theme_constant_override("separation", 6)
+	layer.add_child(selection_toolbar)
+	var select_all_button := Button.new()
+	select_all_button.text = "SELECT ALL"
+	select_all_button.pressed.connect(_select_all_by_type.bind("all"))
+	selection_toolbar.add_child(select_all_button)
+	var infantry_button := Button.new()
+	infantry_button.text = "ALL INFANTRY"
+	infantry_button.pressed.connect(_select_all_by_type.bind("infantry"))
+	selection_toolbar.add_child(infantry_button)
+	var armor_button := Button.new()
+	armor_button.text = "ALL TANKS"
+	armor_button.pressed.connect(_select_all_by_type.bind("armor"))
+	selection_toolbar.add_child(armor_button)
+	var clear_button := Button.new()
+	clear_button.text = "CLEAR"
+	clear_button.pressed.connect(_clear_selection)
+	selection_toolbar.add_child(clear_button)
+
+	_selection_rect = ColorRect.new()
+	_selection_rect.color = Color(0.15, 0.8, 1.0, 0.18)
+	_selection_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_selection_rect.visible = false
+	layer.add_child(_selection_rect)
