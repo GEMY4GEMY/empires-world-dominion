@@ -8,6 +8,8 @@ var selected_unit: Node3D
 var status_label: Label
 var economy: Node
 var economy_labels: Dictionary = {}
+var placement_mode := false
+var placed_building_count := 0
 
 func _ready() -> void:
 	_create_environment()
@@ -41,7 +43,9 @@ func _handle_world_click(screen_position: Vector2) -> void:
 	if collider is Node3D and collider.is_in_group("selectable_unit"):
 		_select_unit(collider as Node3D)
 	elif collider is Node3D and (collider as Node3D).is_in_group("ground"):
-		if is_instance_valid(selected_unit):
+		if placement_mode:
+			_place_industrial_building(hit.get("position", Vector3.ZERO))
+		elif is_instance_valid(selected_unit):
 			selected_unit.call("move_to", hit.get("position", Vector3.ZERO))
 			_set_status("Move order issued.")
 		else:
@@ -222,7 +226,7 @@ func _create_economy_panel() -> void:
 		economy_labels[key] = value_label
 
 	var build_button := Button.new()
-	build_button.text = "Build Industrial District (2,500)"
+	build_button.text = "Place Industrial District"
 	build_button.pressed.connect(_on_build_industry_pressed)
 	column.add_child(build_button)
 
@@ -248,10 +252,47 @@ func _refresh_economy_hud(state: Dictionary) -> void:
 	economy_labels["industry"].text = "Industrial districts: " + str(state["industrial_districts"])
 
 func _on_build_industry_pressed() -> void:
-	if economy.call("build_industrial_district"):
-		_set_status("Industrial district commissioned.")
+	placement_mode = not placement_mode
+	if placement_mode:
+		_set_status("BUILD MODE: click an open ground location. Cost: 2,500 treasury + 100 steel.")
 	else:
-		_set_status("Not enough treasury to build an industrial district.")
+		_set_status("Building placement cancelled.")
+
+func _place_industrial_building(world_position: Vector3) -> void:
+	if not economy.call("place_industrial_district"):
+		_set_status("Insufficient resources. Need 2,500 treasury and 100 steel.")
+		placement_mode = false
+		return
+	placed_building_count += 1
+	var building := Node3D.new()
+	building.name = "IndustrialDistrict_%02d" % placed_building_count
+	building.position = Vector3(world_position.x, 0.0, world_position.z)
+	add_child(building)
+
+	var body := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(7.0, 3.2, 6.0)
+	body.mesh = mesh
+	body.position.y = 1.6
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.42, 0.48, 0.53)
+	material.metallic = 0.35
+	material.roughness = 0.72
+	body.material_override = material
+	building.add_child(body)
+
+	var roof := MeshInstance3D.new()
+	var roof_mesh := BoxMesh.new()
+	roof_mesh.size = Vector3(7.5, 0.35, 6.5)
+	roof.mesh = roof_mesh
+	roof.position.y = 3.35
+	var roof_material := StandardMaterial3D.new()
+	roof_material.albedo_color = Color(0.18, 0.25, 0.31)
+	roof.material_override = roof_material
+	building.add_child(roof)
+
+	placement_mode = false
+	_set_status("Industrial district placed. Resources deducted.")
 
 func _on_save_pressed() -> void:
 	if economy.call("save_game"):
