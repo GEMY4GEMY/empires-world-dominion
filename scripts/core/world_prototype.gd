@@ -10,6 +10,7 @@ var economy: Node
 var economy_labels: Dictionary = {}
 var placement_mode := false
 var placed_building_count := 0
+var placed_building_positions: Array[Vector3] = []
 
 func _ready() -> void:
 	_create_environment()
@@ -259,11 +260,15 @@ func _on_build_industry_pressed() -> void:
 		_set_status("Building placement cancelled.")
 
 func _place_industrial_building(world_position: Vector3) -> void:
+	if not _is_build_site_clear(world_position):
+		_set_status("Invalid site: avoid roads, existing blocks, and other industrial districts.")
+		return
 	if not economy.call("place_industrial_district"):
 		_set_status("Insufficient resources. Need 2,500 treasury and 100 steel.")
 		placement_mode = false
 		return
 	placed_building_count += 1
+	placed_building_positions.append(Vector3(world_position.x, 0.0, world_position.z))
 	var building := Node3D.new()
 	building.name = "IndustrialDistrict_%02d" % placed_building_count
 	building.position = Vector3(world_position.x, 0.0, world_position.z)
@@ -305,6 +310,25 @@ func _on_load_pressed() -> void:
 		_set_status("Campaign loaded.")
 	else:
 		_set_status("No valid local save was found.")
+
+func _is_build_site_clear(world_position: Vector3) -> bool:
+	var x := world_position.x
+	var z := world_position.z
+	if absf(x) < 7.0 or absf(z) < 7.0:
+		return false
+	if absf(x) > 105.0 or absf(z) > 105.0:
+		return false
+	for block_x in range(-3, 4):
+		for block_z in range(-3, 4):
+			if abs(block_x) <= 1 or abs(block_z) <= 1:
+				continue
+			var block_center := Vector3(float(block_x) * 15.0, 0.0, float(block_z) * 15.0)
+			if Vector2(x, z).distance_to(Vector2(block_center.x, block_center.z)) < 9.0:
+				return false
+	for existing_position in placed_building_positions:
+		if Vector2(x, z).distance_to(Vector2(existing_position.x, existing_position.z)) < 10.0:
+			return false
+	return true
 
 func _create_hud() -> void:
 	var layer := CanvasLayer.new()
