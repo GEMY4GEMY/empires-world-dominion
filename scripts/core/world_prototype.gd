@@ -48,7 +48,6 @@ func _create_test_city() -> void:
 	var road_material := StandardMaterial3D.new()
 	road_material.albedo_color = Color(0.12, 0.14, 0.16)
 	road_material.roughness = 0.95
-
 	_add_box(city, "MainRoad", Vector3(0.0, 0.04, 0.0), Vector3(150.0, 0.08, 9.0), road_material)
 	_add_box(city, "CrossRoad", Vector3(0.0, 0.045, 0.0), Vector3(9.0, 0.09, 150.0), road_material)
 
@@ -63,8 +62,8 @@ func _create_test_city() -> void:
 		for z in range(-3, 4):
 			if abs(x) <= 1 or abs(z) <= 1:
 				continue
-			var height := 4.0 + float((abs(x * 3 + z * 5) % 5)) * 1.8
-			var width := 5.0 + float((abs(x + z * 2) % 3))
+			var height := 4.0 + float(abs(x * 3 + z * 5) % 5) * 1.8
+			var width := 5.0 + float(abs(x + z * 2) % 3)
 			var material := StandardMaterial3D.new()
 			material.albedo_color = building_colors[index % building_colors.size()]
 			material.roughness = 0.85
@@ -88,10 +87,9 @@ func _add_box(parent: Node3D, node_name: String, position: Vector3, size: Vector
 	parent.add_child(instance)
 
 func _create_camera() -> void:
+	# Build the complete hierarchy before entering the scene tree so @onready paths resolve.
 	var rig := Node3D.new()
 	rig.name = "CameraRig"
-	rig.set_script(CAMERA_SCRIPT)
-	add_child(rig)
 
 	var pitch_pivot := Node3D.new()
 	pitch_pivot.name = "PitchPivot"
@@ -100,6 +98,9 @@ func _create_camera() -> void:
 	var camera := Camera3D.new()
 	camera.name = "Camera3D"
 	pitch_pivot.add_child(camera)
+
+	rig.set_script(CAMERA_SCRIPT)
+	add_child(rig)
 
 func _create_hud() -> void:
 	var layer := CanvasLayer.new()
