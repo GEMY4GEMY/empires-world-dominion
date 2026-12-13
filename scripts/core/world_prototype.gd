@@ -515,7 +515,7 @@ func _create_hud() -> void:
 	var help := Label.new()
 	help.position = Vector2(24.0, 54.0)
 	help.add_theme_font_size_override("font_size", 14)
-	help.text = "WASD: Move Camera  |  Right Mouse: Orbit  |  Wheel: Zoom  |  Q/E: Rotate  |  R/F: Elevation  |  HOME: Overview"
+	help.text = "WASD: Camera  |  Right Mouse: Orbit  |  Wheel: Zoom  |  Select friendly unit, then click enemy to attack or ground to move."
 	layer.add_child(help)
 
 	status_label = Label.new()
