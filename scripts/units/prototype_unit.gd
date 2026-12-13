@@ -4,38 +4,103 @@ class_name PrototypeUnit
 @export var move_speed: float = 5.5
 @export var stopping_distance: float = 0.25
 @export var unit_type: String = "infantry"
+@export var faction: String = "player"
+@export var max_health: float = 100.0
+@export var attack_damage: float = 12.0
+@export var attack_range: float = 3.0
+@export var attack_interval: float = 1.0
 
+var health: float
 var _destination: Vector3
 var _has_destination := false
 var _selection_ring: MeshInstance3D
+var _attack_target: Node3D
+var _attack_timer := 0.0
+var _ai_scan_timer := 0.0
 
 func _ready() -> void:
-	add_to_group("selectable_unit")
+	health = max_health
+	if faction == "player":
+		add_to_group("player_units")
+	else:
+		add_to_group("hostile_units")
 	_destination = global_position
 	if unit_type == "armor":
 		move_speed = 4.0
+		max_health = 220.0
+		health = max_health
+		attack_damage = 28.0
+		attack_range = 5.5
 	_build_visuals()
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	_attack_timer = maxf(0.0, _attack_timer - delta)
+	if faction == "hostile" and not is_instance_valid(_attack_target):
+		_ai_scan_timer -= delta
+		if _ai_scan_timer <= 0.0:
+			_ai_scan_timer = 0.5
+			_attack_target = _find_nearest_player_unit()
+
+	if is_instance_valid(_attack_target):
+		var target_position := _attack_target.global_position
+		var offset := target_position - global_position
+		offset.y = 0.0
+		var distance := offset.length()
+		if distance <= attack_range:
+			velocity = Vector3.ZERO
+			if distance > 0.05:
+				look_at(global_position + offset.normalized(), Vector3.UP)
+			if _attack_timer <= 0.0:
+				_attack_target.call("take_damage", attack_damage)
+				_attack_timer = attack_interval
+			return
+		if distance > 0.05:
+			var direction := offset.normalized()
+			velocity = direction * move_speed
+			look_at(global_position + direction, Vector3.UP)
+			move_and_slide()
+		return
+
 	if not _has_destination:
 		velocity = Vector3.ZERO
 		return
-
-	var offset := _destination - global_position
-	offset.y = 0.0
-	if offset.length() <= stopping_distance:
+	var move_offset := _destination - global_position
+	move_offset.y = 0.0
+	if move_offset.length() <= stopping_distance:
 		_has_destination = false
 		velocity = Vector3.ZERO
 		return
-
-	var direction := offset.normalized()
-	velocity = direction * move_speed
-	look_at(global_position + direction, Vector3.UP)
+	var move_direction := move_offset.normalized()
+	velocity = move_direction * move_speed
+	look_at(global_position + move_direction, Vector3.UP)
 	move_and_slide()
 
+func _find_nearest_player_unit() -> Node3D:
+	var nearest: Node3D
+	var nearest_distance := INF
+	for candidate in get_tree().get_nodes_in_group("player_units"):
+		if candidate is Node3D and is_instance_valid(candidate):
+			var distance := global_position.distance_to(candidate.global_position)
+			if distance < nearest_distance:
+				nearest_distance = distance
+				nearest = candidate
+	return nearest
+
 func move_to(world_position: Vector3) -> void:
+	_attack_target = null
 	_destination = Vector3(world_position.x, global_position.y, world_position.z)
 	_has_destination = true
+
+func attack_target(target: Node3D) -> void:
+	if not is_instance_valid(target) or not target.is_in_group("hostile_units"):
+		return
+	_attack_target = target
+	_has_destination = false
+
+func take_damage(amount: float) -> void:
+	health = maxf(0.0, health - amount)
+	if health <= 0.0:
+		queue_free()
 
 func set_selected(is_selected: bool) -> void:
 	if is_instance_valid(_selection_ring):
@@ -51,8 +116,6 @@ func _build_visuals() -> void:
 		chassis.size = Vector3(2.3, 0.8, 3.0)
 		body_mesh.mesh = chassis
 		body_mesh.position.y = 0.65
-		body_material.albedo_color = Color(0.34, 0.39, 0.28)
-		body_material.metallic = 0.42
 		ring_radius = 1.55
 	else:
 		var capsule := CapsuleMesh.new()
@@ -60,8 +123,8 @@ func _build_visuals() -> void:
 		capsule.height = 1.8
 		body_mesh.mesh = capsule
 		body_mesh.position.y = 0.95
-		body_material.albedo_color = Color(0.16, 0.34, 0.72)
-		body_material.metallic = 0.18
+	body_material.albedo_color = Color(0.72, 0.18, 0.16) if faction == "hostile" else (Color(0.34, 0.39, 0.28) if unit_type == "armor" else Color(0.16, 0.34, 0.72))
+	body_material.metallic = 0.42 if unit_type == "armor" else 0.12
 	body_material.roughness = 0.55
 	body_mesh.material_override = body_material
 	add_child(body_mesh)
