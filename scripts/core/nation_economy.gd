@@ -60,6 +60,14 @@ func get_state() -> Dictionary:
 		"daily_upkeep": 180 + industrial_districts * 35
 	}
 
+func restore_state(data: Dictionary) -> void:
+	treasury = int(data.get("treasury", treasury))
+	population = int(data.get("population", population))
+	food = int(data.get("food", food))
+	steel = int(data.get("steel", steel))
+	industrial_districts = maxi(1, int(data.get("industrial_districts", industrial_districts)))
+	_emit_changed()
+
 func save_game() -> bool:
 	var file := FileAccess.open("user://empires_save.json", FileAccess.WRITE)
 	if file == null:
