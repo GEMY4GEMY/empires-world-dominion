@@ -28,10 +28,10 @@
 
 ## Milestone 3 — Nation and economy
 - [ ] Country/province data model.
-- [ ] Treasury, income, expenses, and resources.
-- [ ] Construction queues and infrastructure.
-- [ ] Population and stability.
-- [ ] Save/load.
+- [x] Initial treasury, income, upkeep, food, and steel simulation foundation (runtime validation pending).
+- [x] First build action: industrial district purchase (runtime validation pending).
+- [x] Population display and local campaign save/load foundation (runtime validation pending).
+- [ ] Construction queues, province infrastructure, population growth, and stability.
 
 ## Milestone 4 — Military simulation
 - [ ] Unit classes and formations.
