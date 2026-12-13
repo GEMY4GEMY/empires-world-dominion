@@ -32,6 +32,9 @@ Friendly recruited units are saved with the campaign roster. Prototype starting 
 - Friendly units approach the target, stop inside their attack range, and deal damage on a timed cooldown.
 - Hostile test units automatically seek and attack the nearest friendly unit.
 - Units have health; a unit is removed when health reaches zero.
+- Units show floating health bars that change from green to yellow to red as health decreases.
+- Taking damage briefly flashes the unit body to make hits easier to read.
+- Attacks create a short glowing projectile tracer and an impact flash; armor uses a larger orange effect than infantry.
 - Infantry and armor have different speed, health, damage, and range.
 - Red models represent hostile forces; blue/green models represent player forces.
 
@@ -42,7 +45,7 @@ Friendly recruited units are saved with the campaign roster. Prototype starting 
 - Older version 2 building saves remain supported.
 
 ## Current limitations
-This is an early combat prototype, not a complete battle system. It has no projectiles, firing animations, hit effects, formations, navigation/pathfinding, terrain cover, morale, capture/occupation, enemy nation strategy, or naval/air forces. Test enemy units are currently placed at fixed map positions. Runtime validation and Windows 7 SP1 x64 testing are still required.
+This is an early combat prototype, not a complete battle system. It still has no full firing animations, formations, navigation/pathfinding, terrain cover, morale, capture/occupation, enemy nation strategy, or naval/air forces. The current projectile tracers and impact flashes are visual effects only; damage is still applied by the combat cooldown. Test enemy units are currently placed at fixed map positions. Runtime validation and Windows 7 SP1 x64 testing are still required.
 
 
 ## Combat UI update — Milestone 0.6
@@ -51,3 +54,11 @@ This is an early combat prototype, not a complete battle system. It has no proje
 - Health color changes from green to yellow to red as health decreases.
 - Infantry and armor health bars are positioned at different heights to match their models.
 - Health bars are visual indicators only; they do not yet show numeric health values.
+
+
+## Combat visual update — Milestone 0.7
+- Attackers spawn a glowing tracer from their position toward the target.
+- The tracer moves for a short distance-dependent duration and is then removed.
+- The target receives an impact flash; armor attacks use a larger orange impact, while infantry attacks use a smaller yellow impact.
+- The unit body briefly brightens when damage is received.
+- These visuals do not change attack damage, cooldown, or range.
