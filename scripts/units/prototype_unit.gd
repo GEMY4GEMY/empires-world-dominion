@@ -20,6 +20,7 @@ var _health_fill_material: StandardMaterial3D
 var _attack_target: Node3D
 var _attack_timer := 0.0
 var _ai_scan_timer := 0.0
+var _body_material: StandardMaterial3D
 
 func _ready() -> void:
 	health = max_health
@@ -57,6 +58,7 @@ func _physics_process(delta: float) -> void:
 			if distance > 0.05:
 				look_at(global_position + offset.normalized(), Vector3.UP)
 			if _attack_timer <= 0.0:
+				_spawn_impact_effect(_attack_target)
 				_attack_target.call("take_damage", attack_damage)
 				_attack_timer = attack_interval
 			return
@@ -107,9 +109,43 @@ func take_damage(amount: float) -> void:
 	if amount <= 0.0 or health <= 0.0:
 		return
 	health = maxf(0.0, health - amount)
+	_flash_body()
 	_update_health_bar()
 	if health <= 0.0:
 		queue_free()
+
+func _flash_body() -> void:
+	if not is_instance_valid(_body_material):
+		return
+	var original_color := _body_material.albedo_color
+	_body_material.albedo_color = Color(1.0, 0.78, 0.62)
+	var flash_tween := create_tween()
+	flash_tween.tween_property(_body_material, "albedo_color", original_color, 0.14)
+
+func _spawn_impact_effect(target: Node3D) -> void:
+	if not is_instance_valid(target):
+		return
+	var effect := MeshInstance3D.new()
+	var impact_mesh := SphereMesh.new()
+	var impact_size := 0.48 if unit_type == "armor" else 0.22
+	impact_mesh.radius = impact_size
+	impact_mesh.height = impact_size * 2.0
+	effect.mesh = impact_mesh
+	var impact_material := StandardMaterial3D.new()
+	impact_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	impact_material.emission_enabled = true
+	impact_material.emission = Color(1.0, 0.32, 0.06) if unit_type == "armor" else Color(1.0, 0.82, 0.18)
+	impact_material.albedo_color = impact_material.emission
+	effect.material_override = impact_material
+	var scene_root := get_tree().current_scene
+	if scene_root == null:
+		return
+	scene_root.add_child(effect)
+	effect.global_position = target.global_position + Vector3(0.0, 1.0, 0.0)
+	effect.scale = Vector3.ONE * 0.35
+	var impact_tween := create_tween()
+	impact_tween.tween_property(effect, "scale", Vector3.ONE * 1.8, 0.16)
+	impact_tween.tween_callback(Callable(effect, "queue_free"))
 
 func _create_health_bar() -> void:
 	_health_bar_root = Node3D.new()
@@ -179,6 +215,7 @@ func _build_visuals() -> void:
 	body_material.metallic = 0.42 if unit_type == "armor" else 0.12
 	body_material.roughness = 0.55
 	body_mesh.material_override = body_material
+	_body_material = body_material
 	add_child(body_mesh)
 
 	if unit_type == "armor":
