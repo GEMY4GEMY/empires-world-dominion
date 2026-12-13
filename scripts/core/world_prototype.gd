@@ -2,9 +2,12 @@ extends Node3D
 
 const CAMERA_SCRIPT := preload("res://scripts/camera/free_strategy_camera.gd")
 const UNIT_SCRIPT := preload("res://scripts/units/prototype_unit.gd")
+const ECONOMY_SCRIPT := preload("res://scripts/core/nation_economy.gd")
 
 var selected_unit: Node3D
 var status_label: Label
+var economy: Node
+var economy_labels: Dictionary = {}
 
 func _ready() -> void:
 	_create_environment()
@@ -13,6 +16,7 @@ func _ready() -> void:
 	_create_camera()
 	_create_test_units()
 	_create_hud()
+	_create_economy()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
@@ -177,6 +181,89 @@ func _create_test_units() -> void:
 		unit.collision_layer = 2
 		unit.collision_mask = 1
 		units_root.add_child(unit)
+
+
+func _create_economy() -> void:
+	economy = Node.new()
+	economy.name = "NationEconomy"
+	economy.set_script(ECONOMY_SCRIPT)
+	add_child(economy)
+	economy.connect("changed", Callable(self, "_refresh_economy_hud"))
+	_create_economy_panel()
+	_refresh_economy_hud(economy.call("get_state"))
+
+func _create_economy_panel() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "EconomyHUD"
+	add_child(layer)
+
+	var panel := PanelContainer.new()
+	panel.anchor_left = 1.0
+	panel.anchor_right = 1.0
+	panel.offset_left = -310.0
+	panel.offset_right = -20.0
+	panel.offset_top = 20.0
+	panel.offset_bottom = 330.0
+	layer.add_child(panel)
+
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	panel.add_child(column)
+
+	var heading := Label.new()
+	heading.text = "NATION OVERVIEW"
+	heading.add_theme_font_size_override("font_size", 18)
+	column.add_child(heading)
+
+	for key in ["treasury", "population", "food", "steel", "income", "upkeep", "industry"]:
+		var value_label := Label.new()
+		value_label.text = key.capitalize() + ": --"
+		column.add_child(value_label)
+		economy_labels[key] = value_label
+
+	var build_button := Button.new()
+	build_button.text = "Build Industrial District (2,500)"
+	build_button.pressed.connect(_on_build_industry_pressed)
+	column.add_child(build_button)
+
+	var save_button := Button.new()
+	save_button.text = "Save Campaign"
+	save_button.pressed.connect(_on_save_pressed)
+	column.add_child(save_button)
+
+	var load_button := Button.new()
+	load_button.text = "Load Campaign"
+	load_button.pressed.connect(_on_load_pressed)
+	column.add_child(load_button)
+
+func _refresh_economy_hud(state: Dictionary) -> void:
+	if economy_labels.is_empty():
+		return
+	economy_labels["treasury"].text = "Treasury: " + str(state["treasury"])
+	economy_labels["population"].text = "Population: " + str(state["population"])
+	economy_labels["food"].text = "Food: " + str(state["food"])
+	economy_labels["steel"].text = "Steel: " + str(state["steel"])
+	economy_labels["income"].text = "Daily income: " + str(state["daily_income"])
+	economy_labels["upkeep"].text = "Daily upkeep: " + str(state["daily_upkeep"])
+	economy_labels["industry"].text = "Industrial districts: " + str(state["industrial_districts"])
+
+func _on_build_industry_pressed() -> void:
+	if economy.call("build_industrial_district"):
+		_set_status("Industrial district commissioned.")
+	else:
+		_set_status("Not enough treasury to build an industrial district.")
+
+func _on_save_pressed() -> void:
+	if economy.call("save_game"):
+		_set_status("Campaign saved on this computer.")
+	else:
+		_set_status("Save failed. Check write permissions.")
+
+func _on_load_pressed() -> void:
+	if economy.call("load_game"):
+		_set_status("Campaign loaded.")
+	else:
+		_set_status("No valid local save was found.")
 
 func _create_hud() -> void:
 	var layer := CanvasLayer.new()
