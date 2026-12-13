@@ -20,6 +20,8 @@ var residential_districts: int = 0
 var commercial_districts: int = 0
 var agricultural_districts: int = 0
 var military_bases: int = 0
+var infantry_units: int = 0
+var armored_units: int = 0
 
 var _day_timer: float = 0.0
 
@@ -67,6 +69,29 @@ func place_building(building_type: String) -> bool:
 	_emit_changed()
 	return true
 
+func recruit_unit(unit_type: String) -> bool:
+	if military_bases <= 0:
+		return false
+	match unit_type:
+		"infantry":
+			if treasury < 500 or steel < 25 or population < 100:
+				return false
+			treasury -= 500
+			steel -= 25
+			population -= 100
+			infantry_units += 1
+		"armor":
+			if treasury < 1400 or steel < 80 or population < 250:
+				return false
+			treasury -= 1400
+			steel -= 80
+			population -= 250
+			armored_units += 1
+		_:
+			return false
+	_emit_changed()
+	return true
+
 func can_build_industrial_district() -> bool:
 	return treasury >= int(BUILDING_DATA["industrial"]["treasury"]) and steel >= int(BUILDING_DATA["industrial"]["steel"])
 
@@ -84,6 +109,8 @@ func get_state() -> Dictionary:
 		"commercial_districts": commercial_districts,
 		"agricultural_districts": agricultural_districts,
 		"military_bases": military_bases,
+		"infantry_units": infantry_units,
+		"armored_units": armored_units,
 		"daily_income": _daily_income(),
 		"daily_upkeep": _daily_upkeep()
 	}
@@ -98,6 +125,8 @@ func restore_state(data: Dictionary) -> void:
 	commercial_districts = maxi(0, int(data.get("commercial_districts", commercial_districts)))
 	agricultural_districts = maxi(0, int(data.get("agricultural_districts", agricultural_districts)))
 	military_bases = maxi(0, int(data.get("military_bases", military_bases)))
+	infantry_units = maxi(0, int(data.get("infantry_units", infantry_units)))
+	armored_units = maxi(0, int(data.get("armored_units", armored_units)))
 	_emit_changed()
 
 func save_game() -> bool:
