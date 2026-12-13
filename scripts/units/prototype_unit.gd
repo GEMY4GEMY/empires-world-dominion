@@ -22,6 +22,7 @@ func _ready() -> void:
 	health = max_health
 	if faction == "player":
 		add_to_group("player_units")
+		add_to_group("selectable_unit")
 	else:
 		add_to_group("hostile_units")
 	_destination = global_position
