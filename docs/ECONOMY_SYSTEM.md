@@ -43,3 +43,11 @@ Friendly recruited units are saved with the campaign roster. Prototype starting 
 
 ## Current limitations
 This is an early combat prototype, not a complete battle system. It has no projectiles, firing animations, hit effects, formations, navigation/pathfinding, terrain cover, morale, capture/occupation, enemy nation strategy, or naval/air forces. Test enemy units are currently placed at fixed map positions. Runtime validation and Windows 7 SP1 x64 testing are still required.
+
+
+## Combat UI update — Milestone 0.6
+- Every friendly and hostile unit displays a floating health bar above its model.
+- The bar updates immediately when damage is received.
+- Health color changes from green to yellow to red as health decreases.
+- Infantry and armor health bars are positioned at different heights to match their models.
+- Health bars are visual indicators only; they do not yet show numeric health values.
