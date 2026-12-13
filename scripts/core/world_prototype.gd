@@ -509,7 +509,7 @@ func _create_hud() -> void:
 	var title := Label.new()
 	title.position = Vector2(24.0, 20.0)
 	title.add_theme_font_size_override("font_size", 20)
-	title.text = "EMPIRES: WORLD DOMINION  |  MILITARY PROTOTYPE 0.5"
+	title.text = "EMPIRES: WORLD DOMINION  |  COMBAT PROTOTYPE 0.6"
 	layer.add_child(title)
 
 	var help := Label.new()
