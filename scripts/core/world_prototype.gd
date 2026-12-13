@@ -1,13 +1,59 @@
 extends Node3D
 
 const CAMERA_SCRIPT := preload("res://scripts/camera/free_strategy_camera.gd")
+const UNIT_SCRIPT := preload("res://scripts/units/prototype_unit.gd")
+
+var selected_unit: Node3D
+var status_label: Label
 
 func _ready() -> void:
 	_create_environment()
 	_create_ground()
 	_create_test_city()
 	_create_camera()
+	_create_test_units()
 	_create_hud()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_handle_world_click(event.position)
+		get_viewport().set_input_as_handled()
+
+func _handle_world_click(screen_position: Vector2) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+
+	var ray_origin := camera.project_ray_origin(screen_position)
+	var ray_direction := camera.project_ray_normal(screen_position)
+	var query := PhysicsRayQueryParameters3D.create(ray_origin, ray_origin + ray_direction * 1000.0)
+	query.collision_mask = 3
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+
+	if hit.is_empty():
+		return
+
+	var collider: Object = hit.get("collider")
+	if collider is Node3D and collider.is_in_group("selectable_unit"):
+		_select_unit(collider as Node3D)
+	elif collider is Node3D and (collider as Node3D).is_in_group("ground"):
+		if is_instance_valid(selected_unit):
+			selected_unit.call("move_to", hit.get("position", Vector3.ZERO))
+			_set_status("Move order issued.")
+		else:
+			_set_status("Select a unit first.")
+
+func _select_unit(unit: Node3D) -> void:
+	if is_instance_valid(selected_unit):
+		selected_unit.call("set_selected", false)
+
+	selected_unit = unit
+	selected_unit.call("set_selected", true)
+	_set_status("Selected: Field Unit")
+
+func _set_status(message: String) -> void:
+	if is_instance_valid(status_label):
+		status_label.text = message
 
 func _create_environment() -> void:
 	var world_environment := WorldEnvironment.new()
@@ -28,17 +74,28 @@ func _create_environment() -> void:
 	add_child(sun)
 
 func _create_ground() -> void:
+	var ground_body := StaticBody3D.new()
+	ground_body.name = "Ground"
+	ground_body.add_to_group("ground")
+	ground_body.collision_layer = 1
+	add_child(ground_body)
+
 	var ground := MeshInstance3D.new()
-	ground.name = "Ground"
 	var mesh := PlaneMesh.new()
 	mesh.size = Vector2(240.0, 240.0)
 	ground.mesh = mesh
-
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(0.19, 0.27, 0.20)
 	material.roughness = 1.0
 	ground.material_override = material
-	add_child(ground)
+	ground_body.add_child(ground)
+
+	var floor_collision := CollisionShape3D.new()
+	var floor_shape := BoxShape3D.new()
+	floor_shape.size = Vector3(240.0, 0.2, 240.0)
+	floor_collision.shape = floor_shape
+	floor_collision.position.y = -0.1
+	ground_body.add_child(floor_collision)
 
 func _create_test_city() -> void:
 	var city := Node3D.new()
@@ -102,19 +159,44 @@ func _create_camera() -> void:
 	rig.set_script(CAMERA_SCRIPT)
 	add_child(rig)
 
+func _create_test_units() -> void:
+	var units_root := Node3D.new()
+	units_root.name = "TestUnits"
+	add_child(units_root)
+
+	var spawn_positions: Array[Vector3] = [
+		Vector3(-5.0, 0.0, 15.0),
+		Vector3(0.0, 0.0, 17.5),
+		Vector3(5.0, 0.0, 15.0)
+	]
+
+	for spawn_position in spawn_positions:
+		var unit := CharacterBody3D.new()
+		unit.set_script(UNIT_SCRIPT)
+		unit.position = spawn_position
+		unit.collision_layer = 2
+		unit.collision_mask = 1
+		units_root.add_child(unit)
+
 func _create_hud() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "HUD"
 	add_child(layer)
 
-	var label := Label.new()
-	label.position = Vector2(24.0, 20.0)
-	label.add_theme_font_size_override("font_size", 20)
-	label.text = "EMPIRES: WORLD DOMINION  |  PROTOTYPE 0.1"
-	layer.add_child(label)
+	var title := Label.new()
+	title.position = Vector2(24.0, 20.0)
+	title.add_theme_font_size_override("font_size", 20)
+	title.text = "EMPIRES: WORLD DOMINION  |  PROTOTYPE 0.2"
+	layer.add_child(title)
 
 	var help := Label.new()
 	help.position = Vector2(24.0, 54.0)
 	help.add_theme_font_size_override("font_size", 14)
-	help.text = "WASD: Move  |  Right Mouse: Orbit  |  Wheel: Zoom  |  Q/E: Rotate  |  R/F: Elevation  |  HOME: Overview"
+	help.text = "WASD: Move Camera  |  Right Mouse: Orbit  |  Wheel: Zoom  |  Q/E: Rotate  |  R/F: Elevation  |  HOME: Overview"
 	layer.add_child(help)
+
+	status_label = Label.new()
+	status_label.position = Vector2(24.0, 82.0)
+	status_label.add_theme_font_size_override("font_size", 15)
+	status_label.text = "Left-click a blue unit to select it, then left-click open ground to move."
+	layer.add_child(status_label)
