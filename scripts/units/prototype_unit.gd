@@ -142,10 +142,31 @@ func _spawn_impact_effect(target: Node3D) -> void:
 		return
 	scene_root.add_child(effect)
 	effect.global_position = target.global_position + Vector3(0.0, 1.0, 0.0)
+	_spawn_projectile_tracer(target, scene_root)
 	effect.scale = Vector3.ONE * 0.35
 	var impact_tween := create_tween()
 	impact_tween.tween_property(effect, "scale", Vector3.ONE * 1.8, 0.16)
 	impact_tween.tween_callback(Callable(effect, "queue_free"))
+
+func _spawn_projectile_tracer(target: Node3D, scene_root: Node) -> void:
+	var projectile := MeshInstance3D.new()
+	var projectile_mesh := SphereMesh.new()
+	projectile_mesh.radius = 0.13 if unit_type == "armor" else 0.075
+	projectile_mesh.height = projectile_mesh.radius * 2.0
+	projectile.mesh = projectile_mesh
+	var projectile_material := StandardMaterial3D.new()
+	projectile_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	projectile_material.emission_enabled = true
+	projectile_material.emission = Color(1.0, 0.38, 0.08) if unit_type == "armor" else Color(1.0, 0.9, 0.42)
+	projectile_material.albedo_color = projectile_material.emission
+	projectile.material_override = projectile_material
+	scene_root.add_child(projectile)
+	projectile.global_position = global_position + Vector3(0.0, 1.0, 0.0)
+	var destination := target.global_position + Vector3(0.0, 1.0, 0.0)
+	var travel_time := clampf(global_position.distance_to(target.global_position) / 45.0, 0.06, 0.18)
+	var tracer_tween := create_tween()
+	tracer_tween.tween_property(projectile, "global_position", destination, travel_time)
+	tracer_tween.tween_callback(Callable(projectile, "queue_free"))
 
 func _create_health_bar() -> void:
 	_health_bar_root = Node3D.new()
