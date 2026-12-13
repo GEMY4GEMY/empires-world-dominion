@@ -295,7 +295,9 @@ func _get_recruitment_position() -> Vector3:
 	for i in range(placed_building_types.size()):
 		if placed_building_types[i] == "military":
 			var p: Vector3 = placed_building_positions[i]
-			return p + Vector3(7.0 + float((economy.call("get_state")["infantry_units"] + economy.call("get_state")["armored_units"]) % 3) * 2.0, 0.0, 0.0)
+			var army_state: Dictionary = economy.call("get_state")
+			var deployed_count := int(army_state["infantry_units"]) + int(army_state["armored_units"])
+			return p + Vector3(7.0 + float(deployed_count % 3) * 2.0, 0.0, 0.0)
 	return Vector3(18.0, 0.0, 18.0)
 
 func _on_building_button_pressed(building_type: String) -> void:
@@ -484,7 +486,7 @@ func _create_hud() -> void:
 	var title := Label.new()
 	title.position = Vector2(24.0, 20.0)
 	title.add_theme_font_size_override("font_size", 20)
-	title.text = "EMPIRES: WORLD DOMINION  |  PROTOTYPE 0.2"
+	title.text = "EMPIRES: WORLD DOMINION  |  MILITARY PROTOTYPE 0.5"
 	layer.add_child(title)
 
 	var help := Label.new()
