@@ -4,6 +4,7 @@ signal changed(state: Dictionary)
 
 const DAY_LENGTH_SECONDS := 15.0
 const INDUSTRY_COST := 2500
+const INDUSTRY_STEEL_COST := 100
 
 var treasury: int = 12000
 var population: int = 85000
@@ -32,6 +33,18 @@ func build_industrial_district() -> bool:
 	if treasury < INDUSTRY_COST:
 		return false
 	treasury -= INDUSTRY_COST
+	industrial_districts += 1
+	_emit_changed()
+	return true
+
+func can_build_industrial_district() -> bool:
+	return treasury >= INDUSTRY_COST and steel >= INDUSTRY_STEEL_COST
+
+func place_industrial_district() -> bool:
+	if not can_build_industrial_district():
+		return false
+	treasury -= INDUSTRY_COST
+	steel -= INDUSTRY_STEEL_COST
 	industrial_districts += 1
 	_emit_changed()
 	return true
