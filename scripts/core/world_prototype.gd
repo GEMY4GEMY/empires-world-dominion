@@ -43,7 +43,13 @@ func _handle_world_click(screen_position: Vector2) -> void:
 		return
 
 	var collider: Object = hit.get("collider")
-	if collider is Node3D and collider.is_in_group("selectable_unit"):
+	if collider is Node3D and (collider as Node3D).is_in_group("hostile_units"):
+		if is_instance_valid(selected_unit):
+			selected_unit.call("attack_target", collider as Node3D)
+			_set_status("Attack order issued.")
+		else:
+			_set_status("Select one of your units before choosing an enemy.")
+	elif collider is Node3D and collider.is_in_group("selectable_unit"):
 		_select_unit(collider as Node3D)
 	elif collider is Node3D and (collider as Node3D).is_in_group("ground"):
 		if not placement_mode.is_empty():
@@ -187,8 +193,20 @@ func _create_test_units() -> void:
 		unit.position = spawn_position
 		unit.collision_layer = 2
 		unit.collision_mask = 1
+		unit.set("faction", "player")
 		units_root.add_child(unit)
+	_spawn_hostile_unit(Vector3(58.0, 0.0, 48.0), "infantry")
+	_spawn_hostile_unit(Vector3(64.0, 0.0, 54.0), "armor")
 
+func _spawn_hostile_unit(spawn_position: Vector3, kind: String) -> void:
+	var enemy := CharacterBody3D.new()
+	enemy.set_script(UNIT_SCRIPT)
+	enemy.position = spawn_position
+	enemy.collision_layer = 2
+	enemy.collision_mask = 1
+	enemy.set("unit_type", kind)
+	enemy.set("faction", "hostile")
+	units_root.add_child(enemy)
 
 func _create_economy() -> void:
 	economy = Node.new()
@@ -288,6 +306,8 @@ func _on_recruit_pressed(unit_type: String) -> void:
 	unit.collision_layer = 2
 	unit.collision_mask = 1
 	unit.set("unit_type", unit_type)
+	unit.set("faction", "player")
+	unit.add_to_group("campaign_unit")
 	units_root.add_child(unit)
 	_set_status(unit_type.capitalize() + " unit recruited and deployed.")
 
@@ -331,7 +351,7 @@ func _on_save_pressed() -> void:
 		"army": []
 	}
 	for unit in units_root.get_children():
-		if unit is Node3D:
+		if unit is Node3D and unit.is_in_group("campaign_unit"):
 			save_data["army"].append({
 				"type": str(unit.get("unit_type")),
 				"x": unit.position.x,
@@ -390,7 +410,8 @@ func _on_load_pressed() -> void:
 	var saved_army: Variant = save_data.get("army", [])
 	if saved_army is Array:
 		for soldier in units_root.get_children():
-			soldier.queue_free()
+			if soldier.is_in_group("campaign_unit"):
+				soldier.queue_free()
 		for item in saved_army:
 			if item is Dictionary:
 				var unit_type := str(item.get("type", "infantry"))
@@ -402,6 +423,8 @@ func _on_load_pressed() -> void:
 				unit.collision_layer = 2
 				unit.collision_mask = 1
 				unit.set("unit_type", unit_type)
+				unit.set("faction", "player")
+				unit.add_to_group("campaign_unit")
 				units_root.add_child(unit)
 	_set_status("Campaign, buildings, and army roster loaded.")
 
