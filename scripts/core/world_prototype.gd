@@ -267,6 +267,66 @@ func _place_industrial_building(world_position: Vector3) -> void:
 		_set_status("Insufficient resources. Need 2,500 treasury and 100 steel.")
 		placement_mode = false
 		return
+	_spawn_industrial_building(world_position)
+
+	placement_mode = false
+	_set_status("Industrial district placed. Resources deducted.")
+
+func _on_save_pressed() -> void:
+	var save_data := {
+		"version": 1,
+		"economy": economy.call("get_state"),
+		"industrial_buildings": []
+	}
+	for building_position in placed_building_positions:
+		save_data["industrial_buildings"].append({
+			"x": building_position.x,
+			"z": building_position.z
+		})
+	var file := FileAccess.open("user://empires_campaign.json", FileAccess.WRITE)
+	if file == null:
+		_set_status("Save failed. Check write permissions.")
+		return
+	file.store_string(JSON.stringify(save_data, "\t"))
+	file.close()
+	_set_status("Campaign and city buildings saved locally.")
+
+func _on_load_pressed() -> void:
+	if not FileAccess.file_exists("user://empires_campaign.json"):
+		_set_status("No saved campaign found.")
+		return
+	var file := FileAccess.open("user://empires_campaign.json", FileAccess.READ)
+	if file == null:
+		_set_status("Could not open campaign save.")
+		return
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	if not parsed is Dictionary:
+		_set_status("Save file is invalid.")
+		return
+	var save_data: Dictionary = parsed
+	var economy_data: Variant = save_data.get("economy", {})
+	if not economy_data is Dictionary:
+		_set_status("Save file has no valid economy data.")
+		return
+	economy.call("restore_state", economy_data)
+	_clear_placed_buildings()
+	var buildings: Variant = save_data.get("industrial_buildings", [])
+	if buildings is Array:
+		for item in buildings:
+			if item is Dictionary:
+				var restored_position := Vector3(float(item.get("x", 0.0)), 0.0, float(item.get("z", 0.0)))
+				_spawn_industrial_building(restored_position)
+	_set_status("Campaign, resources, and industrial buildings loaded.")
+
+func _clear_placed_buildings() -> void:
+	for child in get_children():
+		if child is Node3D and child.name.begins_with("IndustrialDistrict_"):
+			child.queue_free()
+	placed_building_positions.clear()
+	placed_building_count = 0
+
+func _spawn_industrial_building(world_position: Vector3) -> void:
 	placed_building_count += 1
 	placed_building_positions.append(Vector3(world_position.x, 0.0, world_position.z))
 	var building := Node3D.new()
@@ -295,21 +355,6 @@ func _place_industrial_building(world_position: Vector3) -> void:
 	roof_material.albedo_color = Color(0.18, 0.25, 0.31)
 	roof.material_override = roof_material
 	building.add_child(roof)
-
-	placement_mode = false
-	_set_status("Industrial district placed. Resources deducted.")
-
-func _on_save_pressed() -> void:
-	if economy.call("save_game"):
-		_set_status("Campaign saved on this computer.")
-	else:
-		_set_status("Save failed. Check write permissions.")
-
-func _on_load_pressed() -> void:
-	if economy.call("load_game"):
-		_set_status("Campaign loaded.")
-	else:
-		_set_status("No valid local save was found.")
 
 func _is_build_site_clear(world_position: Vector3) -> bool:
 	var x := world_position.x
