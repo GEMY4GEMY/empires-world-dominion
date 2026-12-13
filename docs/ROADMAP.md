@@ -12,11 +12,13 @@
 - [ ] Implement free-orbit strategy camera.
 - [ ] Add camera pan, pitch limits, zoom limits, and overview reset.
 - [ ] Add placeholder city blocks and roads.
-- [ ] Add selectable test units.
-- [ ] Verify mouse selection and camera input do not conflict.
+- [x] Add selectable placeholder units.
+- [x] Add left-click selection and click-to-move orders on the ground.
+- [ ] Verify mouse selection and camera input do not conflict in Godot.
+- [ ] Add obstacle-aware pathfinding and collision avoidance.
 - [ ] Export Windows 64-bit test build.
 
-**Acceptance criteria:** the project opens without errors; the camera orbits, pans, raises/lowers, zooms smoothly, respects pitch/distance limits, and can reset; the Windows build launches on a clean test folder.
+**Acceptance criteria:** the project opens without errors; the camera orbits, pans, raises/lowers, zooms smoothly, respects pitch/distance limits, and can reset; units can be selected and ordered to move across open ground; the Windows build launches on a clean test folder. Source implementation is committed; runtime validation remains pending.
 
 ## Milestone 2 — World interaction
 - [ ] Selection and contextual information panels.
