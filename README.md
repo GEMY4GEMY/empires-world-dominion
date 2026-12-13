@@ -11,11 +11,13 @@ A modern 3D real-time strategy game focused on nation-building, military operati
 - **Visual direction:** Original assets and identity; no copied Stronghold assets
 
 ## Current milestone
-**Prototype 0.1 — World and Camera**
-1. Establish a 3D test environment.
+**Prototype 0.2 — World, Camera, and Unit Orders**
+1. Establish a 3D test environment and placeholder city.
 2. Implement free camera navigation.
-3. Add selectable test units and simple movement.
-4. Export and test a Windows build.
+3. Add selectable test units and click-to-move orders.
+4. Validate in Godot, then export and test a Windows build.
+
+The current GitHub source contains the initial prototype implementation. It has not yet been runtime-tested in the Godot editor.
 
 ## Repository layout
 - `docs/` — game design and technical planning
