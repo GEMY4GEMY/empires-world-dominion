@@ -8,9 +8,10 @@ var selected_unit: Node3D
 var status_label: Label
 var economy: Node
 var economy_labels: Dictionary = {}
-var placement_mode := false
+var placement_mode := ""
 var placed_building_count := 0
 var placed_building_positions: Array[Vector3] = []
+var placed_building_types: Array[String] = []
 
 func _ready() -> void:
 	_create_environment()
@@ -44,8 +45,8 @@ func _handle_world_click(screen_position: Vector2) -> void:
 	if collider is Node3D and collider.is_in_group("selectable_unit"):
 		_select_unit(collider as Node3D)
 	elif collider is Node3D and (collider as Node3D).is_in_group("ground"):
-		if placement_mode:
-			_place_industrial_building(hit.get("position", Vector3.ZERO))
+		if not placement_mode.is_empty():
+			_place_building(placement_mode, hit.get("position", Vector3.ZERO))
 		elif is_instance_valid(selected_unit):
 			selected_unit.call("move_to", hit.get("position", Vector3.ZERO))
 			_set_status("Move order issued.")
@@ -208,7 +209,7 @@ func _create_economy_panel() -> void:
 	panel.offset_left = -310.0
 	panel.offset_right = -20.0
 	panel.offset_top = 20.0
-	panel.offset_bottom = 330.0
+	panel.offset_bottom = 520.0
 	layer.add_child(panel)
 
 	var column := VBoxContainer.new()
@@ -226,10 +227,18 @@ func _create_economy_panel() -> void:
 		column.add_child(value_label)
 		economy_labels[key] = value_label
 
-	var build_button := Button.new()
-	build_button.text = "Place Industrial District"
-	build_button.pressed.connect(_on_build_industry_pressed)
-	column.add_child(build_button)
+	var building_options := [
+		["industrial", "Build Industrial (2,500 / 100 steel)"],
+		["residential", "Build Residential (1,800 / 20 steel)"],
+		["commercial", "Build Commercial (2,200 / 35 steel)"],
+		["agricultural", "Build Farm (1,600 / 15 steel)"],
+		["military", "Build Military Base (3,200 / 150 steel)"]
+	]
+	for option in building_options:
+		var build_button := Button.new()
+		build_button.text = option[1]
+		build_button.pressed.connect(_on_building_button_pressed.bind(option[0]))
+		column.add_child(build_button)
 
 	var save_button := Button.new()
 	save_button.text = "Save Campaign"
@@ -250,36 +259,41 @@ func _refresh_economy_hud(state: Dictionary) -> void:
 	economy_labels["steel"].text = "Steel: " + str(state["steel"])
 	economy_labels["income"].text = "Daily income: " + str(state["daily_income"])
 	economy_labels["upkeep"].text = "Daily upkeep: " + str(state["daily_upkeep"])
-	economy_labels["industry"].text = "Industrial districts: " + str(state["industrial_districts"])
+	economy_labels["industry"].text = "Industry: " + str(state["industrial_districts"]) + " | Homes: " + str(state["residential_districts"]) + " | Shops: " + str(state["commercial_districts"]) + " | Farms: " + str(state["agricultural_districts"]) + " | Bases: " + str(state["military_bases"])
 
-func _on_build_industry_pressed() -> void:
-	placement_mode = not placement_mode
-	if placement_mode:
-		_set_status("BUILD MODE: click an open ground location. Cost: 2,500 treasury + 100 steel.")
-	else:
-		_set_status("Building placement cancelled.")
+func _on_building_button_pressed(building_type: String) -> void:
+	placement_mode = building_type
+	var descriptions := {
+		"industrial": "Industrial district: 2,500 treasury + 100 steel.",
+		"residential": "Residential district: 1,800 treasury + 20 steel.",
+		"commercial": "Commercial district: 2,200 treasury + 35 steel.",
+		"agricultural": "Farm: 1,600 treasury + 15 steel.",
+		"military": "Military base: 3,200 treasury + 150 steel."
+	}
+	_set_status("BUILD MODE: click an open site. " + descriptions.get(building_type, ""))
 
-func _place_industrial_building(world_position: Vector3) -> void:
+func _place_building(building_type: String, world_position: Vector3) -> void:
 	if not _is_build_site_clear(world_position):
-		_set_status("Invalid site: avoid roads, existing blocks, and other industrial districts.")
+		_set_status("Invalid site: avoid roads, existing blocks, and other buildings.")
 		return
-	if not economy.call("place_industrial_district"):
-		_set_status("Insufficient resources. Need 2,500 treasury and 100 steel.")
-		placement_mode = false
+	if not economy.call("place_building", building_type):
+		_set_status("Insufficient treasury or steel for this building.")
+		placement_mode = ""
 		return
-	_spawn_industrial_building(world_position)
-
-	placement_mode = false
-	_set_status("Industrial district placed. Resources deducted.")
+	_spawn_building(building_type, world_position)
+	placement_mode = ""
+	_set_status(building_type.capitalize() + " building placed. Resources deducted.")
 
 func _on_save_pressed() -> void:
 	var save_data := {
-		"version": 1,
+		"version": 2,
 		"economy": economy.call("get_state"),
-		"industrial_buildings": []
+		"buildings": []
 	}
-	for building_position in placed_building_positions:
-		save_data["industrial_buildings"].append({
+	for i in range(placed_building_positions.size()):
+		var building_position: Vector3 = placed_building_positions[i]
+		save_data["buildings"].append({
+			"type": placed_building_types[i],
 			"x": building_position.x,
 			"z": building_position.z
 		})
@@ -289,7 +303,7 @@ func _on_save_pressed() -> void:
 		return
 	file.store_string(JSON.stringify(save_data, "\t"))
 	file.close()
-	_set_status("Campaign and city buildings saved locally.")
+	_set_status("Campaign, economy, and all building types saved.")
 
 func _on_load_pressed() -> void:
 	if not FileAccess.file_exists("user://empires_campaign.json"):
@@ -311,48 +325,74 @@ func _on_load_pressed() -> void:
 		return
 	economy.call("restore_state", economy_data)
 	_clear_placed_buildings()
-	var buildings: Variant = save_data.get("industrial_buildings", [])
+	var buildings: Variant = save_data.get("buildings", [])
 	if buildings is Array:
 		for item in buildings:
 			if item is Dictionary:
+				var building_type := str(item.get("type", "industrial"))
+				if not ["industrial", "residential", "commercial", "agricultural", "military"].has(building_type):
+					continue
 				var restored_position := Vector3(float(item.get("x", 0.0)), 0.0, float(item.get("z", 0.0)))
-				_spawn_industrial_building(restored_position)
-	_set_status("Campaign, resources, and industrial buildings loaded.")
+				_spawn_building(building_type, restored_position)
+	else:
+		var legacy_buildings: Variant = save_data.get("industrial_buildings", [])
+		if legacy_buildings is Array:
+			for item in legacy_buildings:
+				if item is Dictionary:
+					_spawn_building("industrial", Vector3(float(item.get("x", 0.0)), 0.0, float(item.get("z", 0.0))))
+	_set_status("Campaign and all saved buildings loaded.")
 
 func _clear_placed_buildings() -> void:
 	for child in get_children():
-		if child is Node3D and child.name.begins_with("IndustrialDistrict_"):
+		if child is Node3D and child.name.begins_with("Building_"):
 			child.queue_free()
 	placed_building_positions.clear()
+	placed_building_types.clear()
 	placed_building_count = 0
 
-func _spawn_industrial_building(world_position: Vector3) -> void:
+func _spawn_building(building_type: String, world_position: Vector3) -> void:
 	placed_building_count += 1
 	placed_building_positions.append(Vector3(world_position.x, 0.0, world_position.z))
+	placed_building_types.append(building_type)
 	var building := Node3D.new()
-	building.name = "IndustrialDistrict_%02d" % placed_building_count
+	building.name = "Building_%s_%02d" % [building_type, placed_building_count]
 	building.position = Vector3(world_position.x, 0.0, world_position.z)
 	add_child(building)
 
+	var building_colors := {
+		"industrial": Color(0.42, 0.48, 0.53),
+		"residential": Color(0.78, 0.61, 0.42),
+		"commercial": Color(0.30, 0.58, 0.72),
+		"agricultural": Color(0.34, 0.58, 0.30),
+		"military": Color(0.43, 0.48, 0.35)
+	}
+	var building_sizes := {
+		"industrial": Vector3(7.0, 3.2, 6.0),
+		"residential": Vector3(5.0, 5.5, 5.0),
+		"commercial": Vector3(6.0, 4.2, 6.0),
+		"agricultural": Vector3(8.0, 0.7, 8.0),
+		"military": Vector3(8.0, 3.8, 7.0)
+	}
+	var size: Vector3 = building_sizes[building_type]
 	var body := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(7.0, 3.2, 6.0)
+	mesh.size = size
 	body.mesh = mesh
-	body.position.y = 1.6
+	body.position.y = size.y * 0.5
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.42, 0.48, 0.53)
-	material.metallic = 0.35
-	material.roughness = 0.72
+	material.albedo_color = building_colors[building_type]
+	material.metallic = 0.18 if building_type == "industrial" else 0.0
+	material.roughness = 0.78
 	body.material_override = material
 	building.add_child(body)
 
 	var roof := MeshInstance3D.new()
 	var roof_mesh := BoxMesh.new()
-	roof_mesh.size = Vector3(7.5, 0.35, 6.5)
+	roof_mesh.size = Vector3(size.x + 0.5, 0.3, size.z + 0.5)
 	roof.mesh = roof_mesh
-	roof.position.y = 3.35
+	roof.position.y = size.y + 0.15
 	var roof_material := StandardMaterial3D.new()
-	roof_material.albedo_color = Color(0.18, 0.25, 0.31)
+	roof_material.albedo_color = building_colors[building_type].darkened(0.28)
 	roof.material_override = roof_material
 	building.add_child(roof)
 
