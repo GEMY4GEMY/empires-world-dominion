@@ -12,6 +12,7 @@ var placement_mode := ""
 var placed_building_count := 0
 var placed_building_positions: Array[Vector3] = []
 var placed_building_types: Array[String] = []
+var units_root: Node3D
 
 func _ready() -> void:
 	_create_environment()
@@ -170,7 +171,7 @@ func _create_camera() -> void:
 	add_child(rig)
 
 func _create_test_units() -> void:
-	var units_root := Node3D.new()
+	units_root = Node3D.new()
 	units_root.name = "TestUnits"
 	add_child(units_root)
 
@@ -240,6 +241,21 @@ func _create_economy_panel() -> void:
 		build_button.pressed.connect(_on_building_button_pressed.bind(option[0]))
 		column.add_child(build_button)
 
+	var army_heading := Label.new()
+	army_heading.text = "ARMY RECRUITMENT"
+	army_heading.add_theme_font_size_override("font_size", 16)
+	column.add_child(army_heading)
+
+	var infantry_button := Button.new()
+	infantry_button.text = "Recruit Infantry (500 / 25 steel)"
+	infantry_button.pressed.connect(_on_recruit_pressed.bind("infantry"))
+	column.add_child(infantry_button)
+
+	var armor_button := Button.new()
+	armor_button.text = "Recruit Armor (1,400 / 80 steel)"
+	armor_button.pressed.connect(_on_recruit_pressed.bind("armor"))
+	column.add_child(armor_button)
+
 	var save_button := Button.new()
 	save_button.text = "Save Campaign"
 	save_button.pressed.connect(_on_save_pressed)
@@ -259,7 +275,28 @@ func _refresh_economy_hud(state: Dictionary) -> void:
 	economy_labels["steel"].text = "Steel: " + str(state["steel"])
 	economy_labels["income"].text = "Daily income: " + str(state["daily_income"])
 	economy_labels["upkeep"].text = "Daily upkeep: " + str(state["daily_upkeep"])
-	economy_labels["industry"].text = "Industry: " + str(state["industrial_districts"]) + " | Homes: " + str(state["residential_districts"]) + " | Shops: " + str(state["commercial_districts"]) + " | Farms: " + str(state["agricultural_districts"]) + " | Bases: " + str(state["military_bases"])
+	economy_labels["industry"].text = "Industry: " + str(state["industrial_districts"]) + " | Homes: " + str(state["residential_districts"]) + " | Shops: " + str(state["commercial_districts"]) + " | Farms: " + str(state["agricultural_districts"]) + " | Bases: " + str(state["military_bases"]) + " | Infantry: " + str(state["infantry_units"]) + " | Armor: " + str(state["armored_units"])
+
+func _on_recruit_pressed(unit_type: String) -> void:
+	if not economy.call("recruit_unit", unit_type):
+		_set_status("Recruitment requires a military base and sufficient treasury, steel, and population.")
+		return
+	var spawn_position := _get_recruitment_position()
+	var unit := CharacterBody3D.new()
+	unit.set_script(UNIT_SCRIPT)
+	unit.position = spawn_position
+	unit.collision_layer = 2
+	unit.collision_mask = 1
+	unit.set("unit_type", unit_type)
+	units_root.add_child(unit)
+	_set_status(unit_type.capitalize() + " unit recruited and deployed.")
+
+func _get_recruitment_position() -> Vector3:
+	for i in range(placed_building_types.size()):
+		if placed_building_types[i] == "military":
+			var p: Vector3 = placed_building_positions[i]
+			return p + Vector3(7.0 + float((economy.call("get_state")["infantry_units"] + economy.call("get_state")["armored_units"]) % 3) * 2.0, 0.0, 0.0)
+	return Vector3(18.0, 0.0, 18.0)
 
 func _on_building_button_pressed(building_type: String) -> void:
 	placement_mode = building_type
@@ -286,10 +323,18 @@ func _place_building(building_type: String, world_position: Vector3) -> void:
 
 func _on_save_pressed() -> void:
 	var save_data := {
-		"version": 2,
+		"version": 3,
 		"economy": economy.call("get_state"),
-		"buildings": []
+		"buildings": [],
+		"army": []
 	}
+	for unit in units_root.get_children():
+		if unit is Node3D:
+			save_data["army"].append({
+				"type": str(unit.get("unit_type")),
+				"x": unit.position.x,
+				"z": unit.position.z
+			})
 	for i in range(placed_building_positions.size()):
 		var building_position: Vector3 = placed_building_positions[i]
 		save_data["buildings"].append({
@@ -340,7 +385,23 @@ func _on_load_pressed() -> void:
 			for item in legacy_buildings:
 				if item is Dictionary:
 					_spawn_building("industrial", Vector3(float(item.get("x", 0.0)), 0.0, float(item.get("z", 0.0))))
-	_set_status("Campaign and all saved buildings loaded.")
+	var saved_army: Variant = save_data.get("army", [])
+	if saved_army is Array:
+		for soldier in units_root.get_children():
+			soldier.queue_free()
+		for item in saved_army:
+			if item is Dictionary:
+				var unit_type := str(item.get("type", "infantry"))
+				if not ["infantry", "armor"].has(unit_type):
+					continue
+				var unit := CharacterBody3D.new()
+				unit.set_script(UNIT_SCRIPT)
+				unit.position = Vector3(float(item.get("x", 18.0)), 0.0, float(item.get("z", 18.0)))
+				unit.collision_layer = 2
+				unit.collision_mask = 1
+				unit.set("unit_type", unit_type)
+				units_root.add_child(unit)
+	_set_status("Campaign, buildings, and army roster loaded.")
 
 func _clear_placed_buildings() -> void:
 	for child in get_children():
