@@ -14,6 +14,9 @@ var health: float
 var _destination: Vector3
 var _has_destination := false
 var _selection_ring: MeshInstance3D
+var _health_bar_root: Node3D
+var _health_fill: MeshInstance3D
+var _health_fill_material: StandardMaterial3D
 var _attack_target: Node3D
 var _attack_timer := 0.0
 var _ai_scan_timer := 0.0
@@ -33,8 +36,10 @@ func _ready() -> void:
 		attack_damage = 28.0
 		attack_range = 5.5
 	_build_visuals()
+	_create_health_bar()
 
 func _physics_process(delta: float) -> void:
+	_update_health_bar()
 	_attack_timer = maxf(0.0, _attack_timer - delta)
 	if faction == "hostile" and not is_instance_valid(_attack_target):
 		_ai_scan_timer -= delta
@@ -99,9 +104,55 @@ func attack_target(target: Node3D) -> void:
 	_has_destination = false
 
 func take_damage(amount: float) -> void:
+	if amount <= 0.0 or health <= 0.0:
+		return
 	health = maxf(0.0, health - amount)
+	_update_health_bar()
 	if health <= 0.0:
 		queue_free()
+
+func _create_health_bar() -> void:
+	_health_bar_root = Node3D.new()
+	_health_bar_root.name = "HealthBar"
+	_health_bar_root.position.y = 2.35 if unit_type == "infantry" else 2.0
+	add_child(_health_bar_root)
+
+	var background := MeshInstance3D.new()
+	var background_mesh := BoxMesh.new()
+	background_mesh.size = Vector3(1.9, 0.16, 0.06)
+	background.mesh = background_mesh
+	var background_material := StandardMaterial3D.new()
+	background_material.albedo_color = Color(0.035, 0.035, 0.035, 0.95)
+	background_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	background_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	background_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	background.material_override = background_material
+	_health_bar_root.add_child(background)
+
+	_health_fill = MeshInstance3D.new()
+	var fill_mesh := BoxMesh.new()
+	fill_mesh.size = Vector3(1.8, 0.11, 0.075)
+	_health_fill.mesh = fill_mesh
+	_health_fill.position.z = -0.045
+	_health_fill_material = StandardMaterial3D.new()
+	_health_fill_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_health_fill_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_health_fill.material_override = _health_fill_material
+	_health_bar_root.add_child(_health_fill)
+	_update_health_bar()
+
+func _update_health_bar() -> void:
+	if not is_instance_valid(_health_fill):
+		return
+	var ratio := clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
+	_health_fill.scale.x = ratio
+	_health_fill.position.x = -0.9 * (1.0 - ratio)
+	if ratio > 0.6:
+		_health_fill_material.albedo_color = Color(0.18, 0.85, 0.25)
+	elif ratio > 0.3:
+		_health_fill_material.albedo_color = Color(0.95, 0.72, 0.12)
+	else:
+		_health_fill_material.albedo_color = Color(0.9, 0.12, 0.1)
 
 func set_selected(is_selected: bool) -> void:
 	if is_instance_valid(_selection_ring):
